@@ -15,8 +15,13 @@ limitations under the License.
 #ifndef TENSORFLOW_LITE_DELEGATES_ENUM_MAPPING_H_
 #define TENSORFLOW_LITE_DELEGATES_ENUM_MAPPING_H_
 
+#ifdef BUILD_FOR_LITERT
+#include "tflite/builtin_op_data.h"
+#include "tflite/schema/schema_generated.h"
+#else
 #include "tensorflow/lite/builtin_op_data.h"
 #include "tensorflow/lite/schema/schema_generated.h"
+#endif
 
 // TODO(aselle): Ideally extract this from the schema.
 

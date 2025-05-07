@@ -1,5 +1,5 @@
 #
-# Copyright 2020-2022 NXP
+# Copyright 2020-2025 NXP
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -15,6 +15,18 @@ set(CMAKE_MODULE_PATH
   "${CMAKE_CURRENT_LIST_DIR}/cmake/modules"
   ${CMAKE_MODULE_PATH}
 )
+option(BUILD_FOR_LITERT "Configure ethos-u delegate build for LiteRT" OFF)
+
+if(${BUILD_FOR_LITERT})
+  set(TFLITE_GIT_REPOSITORY "https://github.com/nxp-imx/litert-imx")
+  set(TFLITE_GIT_TAG "lf-6.12.20_2.0.0")
+  set(ETHOSU_DELEGATE_TARGET "litert_ethosu_delegate")
+  list(APPEND ETHOSU_DELEGATE_OPTIONS "-DBUILD_FOR_LITERT")
+else()
+  set(TFLITE_GIT_REPOSITORY "https://github.com/nxp-imx/tensorflow-imx")
+  set(TFLITE_GIT_TAG "lf-6.12.20_2.0.0")
+  set(ETHOSU_DELEGATE_TARGET "ethosu_delegate")
+endif()
 
 find_package(tensorflow REQUIRED)
 
@@ -31,7 +43,12 @@ find_package (Python COMPONENTS Interpreter Development)
 get_filename_component(PYTHON_LIB_NAME ${Python_LIBRARIES} NAME)
 include_directories(${Python_INCLUDE_DIRS})
 list(APPEND ETHOSU_DELEGATE_DEPENDENCIES ${Python_LIBRARIES})
+list(APPEND ETHOSU_DELEGATE_OPTIONS "-DPYTHON_LIB=${PYTHON_LIB_NAME}")
 
-add_library(ethosu_delegate SHARED ${ETHOSU_DELEGATES_SRCS})
-target_link_libraries(ethosu_delegate ${ETHOSU_DELEGATE_DEPENDENCIES})
-target_compile_options(ethosu_delegate PUBLIC "-DPYTHON_LIB=${PYTHON_LIB_NAME}")
+add_library(${ETHOSU_DELEGATE_TARGET} SHARED ${ETHOSU_DELEGATES_SRCS})
+target_include_directories(${ETHOSU_DELEGATE_TARGET}
+    PUBLIC
+    $<TARGET_PROPERTY:TensorFlow::tensorflow-lite,INCLUDE_DIRECTORIES>
+)
+target_link_libraries(${ETHOSU_DELEGATE_TARGET} ${ETHOSU_DELEGATE_DEPENDENCIES})
+target_compile_options(${ETHOSU_DELEGATE_TARGET} PUBLIC ${ETHOSU_DELEGATE_OPTIONS})

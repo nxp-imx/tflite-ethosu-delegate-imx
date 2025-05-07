@@ -7,8 +7,9 @@
 include(FetchContent)
 FetchContent_Declare(
   tensorflow
-  GIT_REPOSITORY https://github.com/nxp-imx/tensorflow-imx
-  GIT_TAG lf-6.6.36_2.1.0
+  GIT_REPOSITORY ${TFLITE_GIT_REPOSITORY}
+  GIT_TAG ${TFLITE_GIT_TAG}
+  GIT_SHALLOW    TRUE
 )
 
 FetchContent_GetProperties(tensorflow)
@@ -17,8 +18,13 @@ if(NOT tensorflow_POPULATED)
 endif()
 
 set(TFLITE_BUILD_SHARED_LIB ON CACHE BOOL "Build shared library instead of static" FORCE)
-add_subdirectory("${tensorflow_SOURCE_DIR}/tensorflow/lite"
-                 "${tensorflow_BINARY_DIR}")
+if(EXISTS "${tensorflow_SOURCE_DIR}/tensorflow/lite")
+  add_subdirectory("${tensorflow_SOURCE_DIR}/tensorflow/lite"
+                   "${tensorflow_BINARY_DIR}")
+else()
+  add_subdirectory("${tensorflow_SOURCE_DIR}/tflite"
+                   "${tensorflow_BINARY_DIR}")
+endif()
 get_target_property(TFLITE_SOURCE_DIR tensorflow-lite SOURCE_DIR)
 
 if(NOT TFLITE_LIB_LOC OR NOT EXISTS ${TFLITE_LIB_LOC})

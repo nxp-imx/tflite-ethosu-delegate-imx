@@ -31,7 +31,11 @@ limitations under the License.
 
 #include <memory>
 
+#ifdef BUILD_FOR_LITERT
+#include "tflite/c/common.h"
+#else
 #include "tensorflow/lite/c/common.h"
+#endif
 
 namespace tflite {
 

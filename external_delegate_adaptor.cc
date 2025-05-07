@@ -17,9 +17,15 @@ limitations under the License.
 #include <string>
 #include <vector>
 
+#ifdef BUILD_FOR_LITERT
+#include "tflite/c/common.h"
+#include "tflite/tools/command_line_flags.h"
+#include "tflite/minimal_logging.h"
+#else
 #include "tensorflow/lite/c/common.h"
 #include "tensorflow/lite/tools/command_line_flags.h"
 #include "tensorflow/lite/minimal_logging.h"
+#endif
 
 #include "ethosu_delegate.h"
 
