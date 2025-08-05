@@ -59,6 +59,8 @@ typedef struct {
   int32_t profiling_buffer_size;
 } EthosuDelegateOptions;
 
+constexpr size_t ETHOSU_MAX_IO_COUNT = static_cast<size_t>(ETHOSU_FD_MAX);
+
 // Returns a structure with the default delegate options.
 EthosuDelegateOptions EthosuDelegateOptionsDefault();
 
