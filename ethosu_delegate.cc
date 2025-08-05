@@ -46,6 +46,20 @@ struct TfLiteEthosuContext{
   size_t flash_size;
 };
 
+inline void SetMemoryLayout(uint32_t *layout_offset, uint32_t *layout_size,
+                            int idx, uint32_t offset, uint32_t size) {
+  if (idx < ETHOSU_MAX_IO_COUNT) {
+    layout_offset[idx] = offset;
+    layout_size[idx] = size;
+  } else {
+    auto min_offset = std::min(layout_offset[ETHOSU_MAX_IO_COUNT - 1], offset);
+    auto max_size = std::max(layout_offset[ETHOSU_MAX_IO_COUNT - 1] + layout_size[ETHOSU_MAX_IO_COUNT - 1],
+                             offset + size) - min_offset;
+    layout_offset[ETHOSU_MAX_IO_COUNT - 1] = min_offset;
+    layout_size[ETHOSU_MAX_IO_COUNT - 1] = max_size;
+  }
+}
+
 // Ethosu delegate kernel.
 class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
  public:
@@ -203,8 +217,8 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
         }
         Subgraph* this_subgraph = reinterpret_cast<Subgraph*>(context->impl_);
         for (auto& op : operations) {
-            op.memory_layout.input_count = op.inputs.size() - 4;
-            op.memory_layout.output_count = op.outputs.size();
+            op.memory_layout.input_count = std::min(op.inputs.size() - 4, ETHOSU_MAX_IO_COUNT);
+            op.memory_layout.output_count = std::min(op.outputs.size(), ETHOSU_MAX_IO_COUNT);
 
             // Get command stream data size and create buffer
             auto cms_idx = op.inputs[CMS_TENSOR_INDEX];
@@ -231,9 +245,9 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
             for (int i = 0; i < op.outputs.size(); ++i) {
                 auto idx = op.outputs[i];
                 auto tensor = &context->tensors[idx];
-                op.memory_layout.output_offset[i] = address_offsets[idx];
-                op.memory_layout.output_size[i] = tensor->bytes;
 
+                SetMemoryLayout(op.memory_layout.output_offset, op.memory_layout.output_size,
+                                i, address_offsets[idx], tensor->bytes);
                 TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + address_offsets[idx],
                                 tensor->bytes});
                 this_subgraph->SetCustomAllocationForTensor(idx, allocation,
@@ -243,11 +257,9 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
             for (int i = SCRATCH_TENSOR_INDEX; i < op.inputs.size(); ++i) {
                 auto idx = op.inputs[i];
                 auto tensor = &context->tensors[idx];
-                if (i >= INPUT_TENSOR_INDEX) {
-                    op.memory_layout.input_offset[i - INPUT_TENSOR_INDEX] = address_offsets[idx];
-                    op.memory_layout.input_size[i - INPUT_TENSOR_INDEX] = tensor->bytes;
-                }
 
+                SetMemoryLayout(op.memory_layout.input_offset, op.memory_layout.input_size,
+                                i - INPUT_TENSOR_INDEX, address_offsets[idx], tensor->bytes);
                 TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + address_offsets[idx],
                                 tensor->bytes});
                 this_subgraph->SetCustomAllocationForTensor(idx, allocation,
@@ -289,8 +301,8 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
       for (int i = 0; i < model->subgraphs[0]->operators.size(); i ++){
         auto &op = operations[i];
         auto &ethosu_op = model->subgraphs[0]->operators[i];
-        op.memory_layout.input_count = ethosu_op->inputs.size() - 4;
-        op.memory_layout.output_count = ethosu_op->outputs.size();
+        op.memory_layout.input_count = std::min(ethosu_op->inputs.size() - 4, ETHOSU_MAX_IO_COUNT);
+        op.memory_layout.output_count = std::min(ethosu_op->outputs.size(), ETHOSU_MAX_IO_COUNT);
 
         // Get command stream data size and create buffer
         auto cms_idx = ethosu_op->inputs[CMS_TENSOR_INDEX];
@@ -315,27 +327,34 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
         for (int i = 0; i < ethosu_op->outputs.size(); ++i) {
             auto ethosu_idx = ethosu_op->outputs[i];
             auto &tensor = model->subgraphs[0]->tensors[ethosu_idx];
-            op.memory_layout.output_offset[i] = address_offsets[ethosu_idx] + arena_offset;
-            op.memory_layout.output_size[i] = GetTensorDataSize(tensor);
+
+            auto offset = address_offsets[ethosu_idx] + arena_offset;
+            auto size = GetTensorDataSize(tensor);
+            SetMemoryLayout(op.memory_layout.output_offset, op.memory_layout.output_size,
+			    i, offset, size);
 
             auto tflite_idx = FindTfliteTensorIndex(tensor->name);
             TF_LITE_ENSURE(context, tflite_idx != -1);
-            TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + op.memory_layout.output_offset[i],
-			    op.memory_layout.output_size[i]});
+            TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + offset,
+			    size});
             this_subgraph->SetCustomAllocationForTensor(tflite_idx, allocation,
 			    kTfLiteCustomAllocationFlagsSkipAlignCheck);
         }
+
         // Get addresses to inputs data
         for (int i = 0; i < ethosu_op->inputs.size() - INPUT_TENSOR_INDEX; ++i) {
             auto ethosu_idx = ethosu_op->inputs[i + INPUT_TENSOR_INDEX];
             auto &tensor = model->subgraphs[0]->tensors[ethosu_idx];
-            op.memory_layout.input_offset[i] = address_offsets[ethosu_idx] + arena_offset;
-            op.memory_layout.input_size[i] = GetTensorDataSize(tensor);
+
+            auto offset = address_offsets[ethosu_idx] + arena_offset;
+            auto size = GetTensorDataSize(tensor);
+            SetMemoryLayout(op.memory_layout.input_offset, op.memory_layout.input_size,
+                            i - INPUT_TENSOR_INDEX, offset, size);
 
             auto tflite_idx = FindTfliteTensorIndex(tensor->name);
             TF_LITE_ENSURE(context, tflite_idx != -1);
-            TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + op.memory_layout.input_offset[i],
-			    op.memory_layout.input_size[i]});
+            TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + offset,
+			    size});
             this_subgraph->SetCustomAllocationForTensor(tflite_idx, allocation,
 			    kTfLiteCustomAllocationFlagsSkipAlignCheck);
         }
