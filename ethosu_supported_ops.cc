@@ -523,15 +523,15 @@ bool ConstraintTconv(TfLiteContext* context,
 
   //SAME padding: OFM dimensions must equal IFM dimensions multiplied by stride
   if (param->padding == kTfLitePaddingSame) {
-    if (out_shape[1] != in_shape[1] * 2 || out_shape[2] != in_shape[2] * 2)
+    if (out_shape[1] != in_shape[1] * s_h || out_shape[2] != in_shape[2] * s_w)
       return false;
   }
 
   //VALID padding: OFM dimensions must equal IFM dimensions multiplied by stride,
   //      minus difference between kernel size and stride
   if (param->padding == kTfLitePaddingValid) {
-    if (out_shape[1] != (in_shape[1] * 2 + std::max(kernel_h - 2, 0)) ||
-        out_shape[2] != (in_shape[2] * 2 + std::max(kernel_w - 2, 0)))
+    if (out_shape[1] != (in_shape[1] * s_h + std::max(kernel_h - s_h, 0)) ||
+        out_shape[2] != (in_shape[2] * s_w + std::max(kernel_w - s_w, 0)))
       return false;
   }
 
