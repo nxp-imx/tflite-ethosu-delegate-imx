@@ -1,5 +1,5 @@
 /* Copyright 2020 The TensorFlow Authors. All Rights Reserved.
-Copyright 2022-2023 NXP
+Copyright 2022-2026 NXP
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -71,6 +71,15 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
                     void* data) override {
     const char* meta_ptr = nullptr;
     ethosu_context = reinterpret_cast<TfLiteEthosuContext*>(data);
+
+    // Read ETHOSU_ENABLE_ZERO_COPY environment variable
+    char *s = getenv("ETHOSU_ENABLE_ZERO_COPY");
+    if (s) {
+        int val = atoi(s);
+        enableZerocp = val == 0 ? false : true;
+    }
+    TFLITE_LOG(TFLITE_LOG_INFO, "Ethosu delegate: %s",
+               enableZerocp ? "zero-copy enabled" : "zero-copy disabled, export ETHOSU_ENABLE_ZERO_COPY=1 to enable");
 
     //Check if vela compiled model
     int vela_node = 0;
@@ -248,22 +257,46 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
 
                 SetMemoryLayout(op.memory_layout.output_offset, op.memory_layout.output_size,
                                 i, address_offsets[idx], tensor->bytes);
-                TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + address_offsets[idx],
-                                tensor->bytes});
-                this_subgraph->SetCustomAllocationForTensor(idx, allocation,
-                                kTfLiteCustomAllocationFlagsSkipAlignCheck);
+
+                if (enableZerocp) {
+                    // Zero-copy mode: use custom allocation
+                    TfLiteCustomAllocation allocation({
+                        ethosu_context->arena_buffer->data() + address_offsets[idx], tensor->bytes});
+                    this_subgraph->SetCustomAllocationForTensor(idx, allocation,
+                        kTfLiteCustomAllocationFlagsSkipAlignCheck);
+                } else {
+                    // Non-zero-copy mode: save for memcpy
+                    op.output_tensor_info.push_back({idx, address_offsets[idx]});
+                }
             }
+
             // Get addresses to inputs data
             for (int i = SCRATCH_TENSOR_INDEX; i < op.inputs.size(); ++i) {
                 auto idx = op.inputs[i];
                 auto tensor = &context->tensors[idx];
 
                 SetMemoryLayout(op.memory_layout.input_offset, op.memory_layout.input_size,
-                                i - INPUT_TENSOR_INDEX, address_offsets[idx], tensor->bytes);
-                TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + address_offsets[idx],
-                                tensor->bytes});
-                this_subgraph->SetCustomAllocationForTensor(idx, allocation,
-                                kTfLiteCustomAllocationFlagsSkipAlignCheck);
+                                i - SCRATCH_TENSOR_INDEX, address_offsets[idx], tensor->bytes);
+
+                if (i < INPUT_TENSOR_INDEX) {
+                    // Scratch/fast scratch always use custom allocation
+                    TfLiteCustomAllocation allocation({
+                        ethosu_context->arena_buffer->data() + address_offsets[idx], tensor->bytes});
+                    this_subgraph->SetCustomAllocationForTensor(idx, allocation,
+                        kTfLiteCustomAllocationFlagsSkipAlignCheck);
+                } else {
+                    // Input tensors
+                    if (enableZerocp) {
+                        // Zero-copy mode: use custom allocation
+                        TfLiteCustomAllocation allocation({
+                            ethosu_context->arena_buffer->data() + address_offsets[idx], tensor->bytes});
+                        this_subgraph->SetCustomAllocationForTensor(idx, allocation,
+                            kTfLiteCustomAllocationFlagsSkipAlignCheck);
+                    } else {
+                        // Non-zero-copy mode: save for memcpy
+                        op.input_tensor_info.push_back({idx, address_offsets[idx]});
+                    }
+                }
             }
         }
     } catch (exception &e) {
@@ -284,7 +317,7 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
       return -1;
     };
 
-    // Preare the buffers for ethosu device
+    // Prepare the buffers for ethosu device
     try {
       Subgraph* this_subgraph = reinterpret_cast<Subgraph*>(context->impl_);
       if (ethosu_context->arena_buffer == nullptr) {
@@ -296,8 +329,17 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
 			 ethosu_context->flash_size);
       }
 
-      size_t arena_data_size = 0;
       auto &ethosu_tensors = model->subgraphs[0]->tensors;
+
+      // Build set of model input/output tensor indices for quick lookup
+      std::set<int> model_io_tensors;
+      for (int i = 0; i < model->subgraphs[0]->inputs.size(); i++) {
+          model_io_tensors.insert(model->subgraphs[0]->inputs[i]);
+      }
+      for (int i = 0; i < model->subgraphs[0]->outputs.size(); i++) {
+          model_io_tensors.insert(model->subgraphs[0]->outputs[i]);
+      }
+
       for (int i = 0; i < model->subgraphs[0]->operators.size(); i ++){
         auto &op = operations[i];
         auto &ethosu_op = model->subgraphs[0]->operators[i];
@@ -324,39 +366,60 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
         }
 
         // Get addresses of outputs data
-        for (int i = 0; i < ethosu_op->outputs.size(); ++i) {
-            auto ethosu_idx = ethosu_op->outputs[i];
+        for (int j = 0; j < ethosu_op->outputs.size(); ++j) {
+            auto ethosu_idx = ethosu_op->outputs[j];
             auto &tensor = model->subgraphs[0]->tensors[ethosu_idx];
-
             auto offset = address_offsets[ethosu_idx] + arena_offset;
             auto size = GetTensorDataSize(tensor);
             SetMemoryLayout(op.memory_layout.output_offset, op.memory_layout.output_size,
-			    i, offset, size);
+			    j, offset, size);
 
-            auto tflite_idx = FindTfliteTensorIndex(tensor->name);
-            TF_LITE_ENSURE(context, tflite_idx != -1);
-            TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + offset,
-			    size});
-            this_subgraph->SetCustomAllocationForTensor(tflite_idx, allocation,
-			    kTfLiteCustomAllocationFlagsSkipAlignCheck);
+            // Only process tensors that are model inputs/outputs
+            if (model_io_tensors.count(ethosu_idx) > 0) {
+                auto tflite_idx = FindTfliteTensorIndex(tensor->name);
+                if (tflite_idx != -1) {
+                    if (enableZerocp) {
+                        // Zero-copy mode: use custom allocation
+                        TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + offset, size});
+                        this_subgraph->SetCustomAllocationForTensor(tflite_idx, allocation,
+			            kTfLiteCustomAllocationFlagsSkipAlignCheck);
+                    } else {
+                        // Non-zero-copy mode: save for memcpy
+                        op.output_tensor_info.push_back({tflite_idx, offset});
+                    }
+                }
+            }
         }
 
         // Get addresses to inputs data
-        for (int i = 0; i < ethosu_op->inputs.size() - INPUT_TENSOR_INDEX; ++i) {
-            auto ethosu_idx = ethosu_op->inputs[i + INPUT_TENSOR_INDEX];
+        for (int j = SCRATCH_TENSOR_INDEX; j < ethosu_op->inputs.size(); ++j) {
+            auto ethosu_idx = ethosu_op->inputs[j];
             auto &tensor = model->subgraphs[0]->tensors[ethosu_idx];
-
             auto offset = address_offsets[ethosu_idx] + arena_offset;
             auto size = GetTensorDataSize(tensor);
             SetMemoryLayout(op.memory_layout.input_offset, op.memory_layout.input_size,
-                            i - INPUT_TENSOR_INDEX, offset, size);
+                            j - SCRATCH_TENSOR_INDEX, offset, size);
 
             auto tflite_idx = FindTfliteTensorIndex(tensor->name);
-            TF_LITE_ENSURE(context, tflite_idx != -1);
-            TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + offset,
-			    size});
-            this_subgraph->SetCustomAllocationForTensor(tflite_idx, allocation,
+            if (tflite_idx == -1) continue;  // Skip if tensor not found
+
+            if (j < INPUT_TENSOR_INDEX) {
+                // Scratch/fast scratch always use custom allocation
+                TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + offset, size});
+                this_subgraph->SetCustomAllocationForTensor(tflite_idx, allocation,
 			    kTfLiteCustomAllocationFlagsSkipAlignCheck);
+            } else if (model_io_tensors.count(ethosu_idx) > 0) {
+                // Input tensors that are model I/O
+                if (enableZerocp) {
+                    // Zero-copy mode: use custom allocation
+                    TfLiteCustomAllocation allocation({ethosu_context->arena_buffer->data() + offset, size});
+                    this_subgraph->SetCustomAllocationForTensor(tflite_idx, allocation,
+			        kTfLiteCustomAllocationFlagsSkipAlignCheck);
+                } else {
+                    // Non-zero-copy mode: save for memcpy
+                    op.input_tensor_info.push_back({tflite_idx, offset});
+                }
+            }
         }
       }
     } catch (exception &e) {
@@ -370,10 +433,34 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
   TfLiteStatus Eval(TfLiteContext* context, TfLiteNode* node) override {
     try {
       for (auto& op : operations) {
+        if (!enableZerocp) {
+            // Non-zero-copy mode: copy input data from TFLite tensor to arena_buffer
+            for (size_t i = 0; i < op.input_tensor_info.size(); ++i) {
+              auto tensor = &context->tensors[op.input_tensor_info[i].first];
+              size_t arena_offset = op.input_tensor_info[i].second;
+
+              memcpy(ethosu_context->arena_buffer->data() + arena_offset,
+                     tensor->data.raw,
+                     tensor->bytes);
+            }
+        }
+
         /* make sure the wait completes ok */
         if (op.inference->invoke(options.timeout) <= 0) {
           TF_LITE_KERNEL_LOG(context, "Ethos_u inference failed\n");
           return kTfLiteDelegateError;
+        }
+
+        if (!enableZerocp) {
+            // Non-zero-copy mode: copy output data from arena_buffer back to TFLite tensor
+            for (size_t i = 0; i < op.output_tensor_info.size(); ++i) {
+              auto tensor = &context->tensors[op.output_tensor_info[i].first];
+              size_t arena_offset = op.output_tensor_info[i].second;
+
+              memcpy(tensor->data.raw,
+                     ethosu_context->arena_buffer->data() + arena_offset,
+                     tensor->bytes);
+            }
         }
 
         /* Read out PMU counters if configured */
@@ -415,6 +502,8 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
  private:
   const EthosuDelegateOptions options;
   TfLiteEthosuContext* ethosu_context;
+  bool enableZerocp = false;
+
   struct OperationDataType {
     shared_ptr<EthosU::Buffer> ethosu_net_buffer;  //Buffer for cms tensor
     shared_ptr<EthosU::Network> ethosu_network;
@@ -424,6 +513,10 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
     //for vela model
     vector<int> inputs;
     vector<int> outputs;
+
+    vector<pair<int, size_t>> input_tensor_info;
+    vector<pair<int, size_t>> output_tensor_info;
+
   };
 
   //for none vela model
