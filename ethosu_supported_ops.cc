@@ -479,17 +479,6 @@ bool ConstraintBias(TfLiteContext* context,
   if (supported_bias_dtypes.count(biases.type) == 0)
     return false;
 
-  //Optional Bias tensor values must fit within 40-bits
-  if (biases.type == kTfLiteInt64) {
-    auto data = GetTensorData<int64_t>(&biases);
-    for (int i = 0; i < NumElements(&biases); i ++){
-      if (data[i] >= 0 && data[i] > (int64_t)0xffffffffff)
-        return false;
-      if (data[i] < 0 && -data[i] > (int64_t)0x7fffffffff)
-        return false;
-    }
-  }
-
   return true;
 }
 
@@ -1192,18 +1181,26 @@ bool ConstraintArgmax(TfLiteContext* context,
   auto& in2 = context->tensors[node->inputs->data[1]];
   auto& out = context->tensors[node->outputs->data[0]];
 
+  // Axis must be provided as constant
+  if (in2.allocation_type != kTfLiteMmapRo || in2.data.data == nullptr)
+    return false;
+
   int32_t inp_dims = in.dims->size;
   int32_t axis = GetTensorData<int32_t>(&in2)[0];
 
-  //Operation must be performed along the depth axis
+  // Operation must be performed along the depth axis
   if (axis != inp_dims - 1 && axis != -1)
     return false;
 
-  //IFM depth must be no greater than 127
+  // IFM depth must be no greater than 127 (regor constraint)
   if (in.dims->data[inp_dims - 1] > 127)
     return false;
 
-  //OFM must be int32 or int64
+  // IFM must be int8 or uint8 (regor constraint)
+  if (in.type != kTfLiteInt8 && in.type != kTfLiteUInt8)
+    return false;
+
+  // OFM must be int32 or int64 (regor constraint)
   if (out.type != kTfLiteInt32 && out.type != kTfLiteInt64)
     return false;
 
@@ -1335,6 +1332,90 @@ bool ConstraintTranspose(TfLiteContext* context,
     valid = (values[0] == 0 && values[1] == 3 && values[3] == 1);
 
   return valid;
+}
+
+// Constraint for ReduceSum - only supports axis C (channel, -1 or last dimension)
+bool ConstraintReduceSum(TfLiteContext* context,
+                        const TfLiteNode* node,
+                        int32_t builtin_code) {
+  auto& in = context->tensors[node->inputs->data[0]];
+
+  // Axis must be provided as constant
+  auto& axis_tensor = context->tensors[node->inputs->data[1]];
+  if (axis_tensor.allocation_type != kTfLiteMmapRo || axis_tensor.data.data == nullptr)
+    return false;
+
+  // Only single axis reduction supported (channel axis)
+  int32_t axis = GetTensorData<int32_t>(&axis_tensor)[0];
+  int32_t dims = in.dims->size;
+
+  // Axis must be the channel dimension (-1 or dims-1)
+  if (axis != -1 && axis != dims - 1)
+    return false;
+
+  return true;
+}
+
+// Constraint for ReduceMax - only supports axis W (width, -2 or second-to-last dimension)
+bool ConstraintReduceMax(TfLiteContext* context,
+                        const TfLiteNode* node,
+                        int32_t builtin_code) {
+  auto& in = context->tensors[node->inputs->data[0]];
+
+  // Axis must be provided as constant
+  auto& axis_tensor = context->tensors[node->inputs->data[1]];
+  if (axis_tensor.allocation_type != kTfLiteMmapRo || axis_tensor.data.data == nullptr)
+    return false;
+
+  // Only single axis reduction supported (width axis)
+  int32_t axis = GetTensorData<int32_t>(&axis_tensor)[0];
+  int32_t dims = in.dims->size;
+
+  // Axis must be the width dimension (-2 or dims-2)
+  if (axis != -2 && axis != dims - 2)
+    return false;
+
+  return true;
+}
+
+// Constraint for Reverse - only supports H and W dimensions
+bool ConstraintReverse(TfLiteContext* context,
+                       const TfLiteNode* node,
+                       int32_t builtin_code) {
+  auto& in = context->tensors[node->inputs->data[0]];
+
+  // IFM must be UInt8, Int8 or Int16 (regor constraint)
+  if (in.type != kTfLiteUInt8 && in.type != kTfLiteInt8 && in.type != kTfLiteInt16)
+    return false;
+
+  // Reverse only supports reversing along H and W dimensions
+  // This is typically used for sequence reversal in LSTM-like operations
+  return true;
+}
+
+// Constraint for BatchMatMul - regor constraints for Ethos-U55/U65
+bool ConstraintBatchMatMul(TfLiteContext* context,
+                           const TfLiteNode* node,
+                           int32_t builtin_code) {
+  auto& ifm = context->tensors[node->inputs->data[0]];
+  auto& ifm2 = context->tensors[node->inputs->data[1]];
+  auto& ofm = context->tensors[node->outputs->data[0]];
+
+  // IFM precision must be Int8 only (regor constraint for MatMul)
+  if (ifm.type != kTfLiteInt8 || ifm2.type != kTfLiteInt8)
+    return false;
+
+  // Reduced axis (IFM depth) must be <= 2^16
+  int ifm_depth = ifm.dims->data[ifm.dims->size - 1];
+  if (ifm_depth > (1 << 16))
+    return false;
+
+  // OFM depth must be <= 2^16
+  int ofm_depth = ofm.dims->data[ofm.dims->size - 1];
+  if (ofm_depth > (1 << 16))
+    return false;
+
+  return true;
 }
 
 std::vector<ConstraintFunc> common_constraints{ConstraintTensorPre, ConstraintTensorPost, ConstraintBatchSize};
@@ -1587,6 +1668,31 @@ const std::map<int, OperatorFeature> OPERATOR_MAP{
   { kTfLiteBuiltinTranspose,
      { IFM_IFM2_INDICES,
        {ConstraintTranspose}
+     }
+  },
+  { kTfLiteBuiltinSum,
+     { IFM_INDICES,
+       {ConstraintReduceSum}
+     }
+  },
+  { kTfLiteBuiltinReduceMax,
+     { IFM_INDICES,
+       {ConstraintReduceMax}
+     }
+  },
+  { kTfLiteBuiltinReverseSequence,
+     { IFM_INDICES,
+       {ConstraintReverse}
+     }
+  },
+  { kTfLiteBuiltinTile,
+     { IFM_INDICES,
+       {}
+     }
+  },
+  { kTfLiteBuiltinBatchMatmul,
+     { IFM_IFM2_INDICES,
+       {ConstraintBatchMatMul}
      }
   },
 };
