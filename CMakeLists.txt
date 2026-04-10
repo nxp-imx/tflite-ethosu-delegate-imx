@@ -37,6 +37,7 @@ list(APPEND ETHOSU_DELEGATES_SRCS
   ${CMAKE_CURRENT_SOURCE_DIR}/external_delegate_adaptor.cc
   ${CMAKE_CURRENT_SOURCE_DIR}/ethosu_delegate_utils.cc
   ${CMAKE_CURRENT_SOURCE_DIR}/ethosu_supported_ops.cc
+  ${CMAKE_CURRENT_SOURCE_DIR}/ethosu_regor_converter.cc
 )
 
 find_package (Python COMPONENTS Interpreter Development)
@@ -44,6 +45,7 @@ get_filename_component(PYTHON_LIB_NAME ${Python_LIBRARIES} NAME)
 include_directories(${Python_INCLUDE_DIRS})
 list(APPEND ETHOSU_DELEGATE_DEPENDENCIES ${Python_LIBRARIES})
 list(APPEND ETHOSU_DELEGATE_OPTIONS "-DPYTHON_LIB=${PYTHON_LIB_NAME}")
+list(APPEND ETHOSU_DELEGATE_DEPENDENCIES regor)
 
 add_library(${ETHOSU_DELEGATE_TARGET} SHARED ${ETHOSU_DELEGATES_SRCS})
 target_include_directories(${ETHOSU_DELEGATE_TARGET}

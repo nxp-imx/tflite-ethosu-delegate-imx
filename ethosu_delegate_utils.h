@@ -8,7 +8,6 @@
 #ifndef TENSORFLOW_LITE_DELEGATES_ETHOSU_DELEGATE_UTILS_H_
 #define TENSORFLOW_LITE_DELEGATES_ETHOSU_DELEGATE_UTILS_H_
 
-#include <Python.h>
 #include "flatbuffers/flexbuffers.h"
 
 #include "tensorflow/lite/context_util.h"
@@ -19,22 +18,6 @@
 
 namespace tflite {
 namespace ethosu {
-
-class ModelConverter {
-public:
-    ~ModelConverter();
-    static ModelConverter *GetSingleton();
-
-    std::unique_ptr<ModelT> convert(TfLiteContext* context,
-                    const TfLiteDelegateParams* params);
-    std::unique_ptr<ModelT> convert(ModelT* model);
-private:
-    ModelConverter();
-
-    bool needInitialization;
-    PyObject *pyModule;
-    PyObject *pyCvtFunc;
-};
 
 std::unique_ptr<ModelT> PrepareModel(TfLiteContext* context,
                                      const TfLiteDelegateParams* params);

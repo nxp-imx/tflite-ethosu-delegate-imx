@@ -25,6 +25,7 @@ limitations under the License.
 #include "ethosu_delegate.h"
 #include "simple_delegate.h"
 #include "ethosu_delegate_utils.h"
+#include "ethosu_regor_converter.h"
 
 #include "tensorflow/lite/context_util.h"
 #include "tensorflow/lite/builtin_ops.h"
@@ -104,8 +105,14 @@ class EthosuDelegateKernel : public SimpleDelegateKernelInterface {
                                    options.cache_file_path.c_str());
                 model = readTFLiteModel(cache_file);
             } else {
-                auto model_converter = ModelConverter::GetSingleton();
-                model = model_converter->convert(context, params);
+                // Use RegorConverter instead of Python vela ModelConverter
+                auto regor_converter = RegorConverter::GetSingleton();
+                model = regor_converter->convert(context, params);
+                if (!model) {
+                    TF_LITE_KERNEL_LOG(context, "RegorConverter failed: %s\n",
+                                       regor_converter->GetLastError().c_str());
+                    return kTfLiteDelegateError;
+                }
                 if (options.cache_file_path != "") {
                     // Write to cache file
                     TFLITE_LOG(TFLITE_LOG_INFO, "Ethosu delegate: Write model to cache file %s",

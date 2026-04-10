@@ -10,7 +10,6 @@
 
 #include <fstream>
 #include <numeric>
-#include <dlfcn.h>
 #include <exception>
 
 namespace tflite {
@@ -71,12 +70,12 @@ template <class A, class B>
 std::vector<A> TfLiteArrayToVector(const B* int_array) {
   std::vector<A> values;
   if (!int_array) {
-  return values;
+    return values;
   }
 
   values.resize(int_array->size);
   for (size_t i = 0; i < int_array->size; i++) {
-  values[i] = int_array->data[i];
+    values[i] = int_array->data[i];
   }
 
   return values;
@@ -605,63 +604,6 @@ size_t GetTensorDataSize(std::unique_ptr<tflite::TensorT> &tensor) {
   }
 
   return size;
-}
-
-ModelConverter::ModelConverter() {
-#define XSTR(x) #x
-#define STR(x) XSTR(x)
-    needInitialization = !Py_IsInitialized();
-    if (needInitialization) {
-        Py_Initialize();
-        if (dlopen(STR(PYTHON_LIB), RTLD_LAZY | RTLD_GLOBAL) == nullptr)
-            throw "Failed to load python library";
-    }
-    pyModule = PyImport_ImportModule("ethosu.vela.vela");
-    if (pyModule == nullptr)
-        throw "Failed to import vela python package";
-    pyCvtFunc = PyObject_GetAttrString(pyModule, "convert_bytes");
-    if (pyCvtFunc == nullptr)
-        throw "Failed to import vela python package";
-}
-
-ModelConverter *ModelConverter::GetSingleton() {
-    static ModelConverter singleton;
-    return &singleton;
-}
-
-std::unique_ptr<ModelT> ModelConverter::convert(TfLiteContext* context,
-                    const TfLiteDelegateParams* params) {
-    auto model = PrepareModel(context, params);
-
-    return std::move(convert(model.get()));
-}
-
-std::unique_ptr<ModelT> ModelConverter::convert(ModelT* model) {
-    flatbuffers::FlatBufferBuilder fbb;
-    flatbuffers::Offset<tflite::Model> root = tflite::Model::Pack(fbb, model);
-    tflite::FinishModelBuffer(fbb, root);
-    uint32_t size = fbb.GetSize();
-    uint8_t *buff = fbb.GetBufferPointer();
-
-    auto pyArgs = PyTuple_New(1);
-    PyObject *pyMemory = PyMemoryView_FromMemory((char*)buff, size, PyBUF_READ);
-    PyTuple_SetItem(pyArgs, 0, pyMemory);
-    PyObject *pyValue = PyObject_CallObject(pyCvtFunc, pyArgs);
-
-    Py_buffer *pyBuf = PyMemoryView_GET_BUFFER(pyValue);
-    model = tflite::GetModel(pyBuf->buf)->UnPack();
-    Py_DECREF(pyArgs);
-    Py_DECREF(pyMemory);
-    Py_DECREF(pyBuf);
-    Py_DECREF(pyValue);
-
-    return std::move(std::unique_ptr<ModelT>(model));
-}
-
-ModelConverter::~ModelConverter() {
-    if (needInitialization) {
-        Py_Finalize();
-    }
 }
 
 }  // namespace ethosu
