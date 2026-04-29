@@ -13,6 +13,7 @@
 #include <queue>
 #include <exception>
 #include <iostream>
+#include <cstdint>
 
 #include <fcntl.h>
 #include <poll.h>
