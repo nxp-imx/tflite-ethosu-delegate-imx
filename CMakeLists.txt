@@ -1,5 +1,5 @@
 #
-# Copyright 2020-2025 NXP
+# Copyright 2020-2026 NXP
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(tflite_ethosu_delegate)
 
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_MODULE_PATH
@@ -18,17 +18,17 @@ set(CMAKE_MODULE_PATH
 option(BUILD_FOR_LITERT "Configure ethos-u delegate build for LiteRT" OFF)
 
 if(${BUILD_FOR_LITERT})
-  set(TFLITE_GIT_REPOSITORY "https://github.com/nxp-imx/litert-imx")
-  set(TFLITE_GIT_TAG "lf-6.12.20_2.0.0")
+  set(LITERT_GIT_REPOSITORY "https://github.com/nxp-imx/litert-imx" CACHE STRING "")
+  set(LITERT_GIT_TAG "lf-6.18.20_2.0.0" CACHE STRING "")
   set(ETHOSU_DELEGATE_TARGET "litert_ethosu_delegate")
   list(APPEND ETHOSU_DELEGATE_OPTIONS "-DBUILD_FOR_LITERT")
+  find_package(LiteRT REQUIRED)
 else()
-  set(TFLITE_GIT_REPOSITORY "https://github.com/nxp-imx/tensorflow-imx")
-  set(TFLITE_GIT_TAG "lf-6.12.20_2.0.0")
+  set(TFLITE_GIT_REPOSITORY "https://github.com/nxp-imx/tensorflow-imx" CACHE STRING "")
+  set(TFLITE_GIT_TAG "lf-6.18.20_2.0.0" CACHE STRING "")
   set(ETHOSU_DELEGATE_TARGET "ethosu_delegate")
+  find_package(tensorflow REQUIRED)
 endif()
-
-find_package(tensorflow REQUIRED)
 
 list(APPEND ETHOSU_DELEGATES_SRCS
   ${CMAKE_CURRENT_SOURCE_DIR}/ethosu_drv.cc
