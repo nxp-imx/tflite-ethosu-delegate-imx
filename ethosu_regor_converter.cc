@@ -14,16 +14,10 @@
 namespace tflite {
 namespace ethosu {
 
-RegorConverter::RegorConverter() : initialized_(false), context_(0) {
-    // Constructor - initialization is deferred to first use
+RegorConverter::RegorConverter() {
 }
 
 RegorConverter::~RegorConverter() {
-    if (initialized_) {
-        regor_destroy(context_);
-        context_ = 0;
-        initialized_ = false;
-    }
 }
 
 RegorConverter *RegorConverter::GetSingleton() {
@@ -31,40 +25,35 @@ RegorConverter *RegorConverter::GetSingleton() {
     return &singleton;
 }
 
-bool RegorConverter::Initialize() {
-    if (initialized_) {
-        return true;
-    }
+regor_context_t RegorConverter::CreateContext() {
+    regor_context_t ctx = 0;
 
     // Create regor context for Ethos-U65 (for i.MX93)
-    int result = regor_create(&context_, REGOR_ARCH_ETHOSU65);
+    int result = regor_create(&ctx, REGOR_ARCH_ETHOSU65);
     if (result != 1) {
         last_error_ = "Failed to create regor context for Ethos-U65";
-        return false;
+        return 0;
     }
 
     // Set system configuration
     std::string sys_config = BuildSystemConfig();
-    result = regor_set_system_config(context_, sys_config.c_str(), sys_config.size());
+    result = regor_set_system_config(ctx, sys_config.c_str(), sys_config.size());
     if (result != 1) {
         last_error_ = "Failed to set system config";
-        regor_destroy(context_);
-        context_ = 0;
-        return false;
+        regor_destroy(ctx);
+        return 0;
     }
 
     // Set compiler options
     std::string compiler_opts = BuildCompilerOptions();
-    result = regor_set_compiler_options(context_, compiler_opts.c_str(), compiler_opts.size());
+    result = regor_set_compiler_options(ctx, compiler_opts.c_str(), compiler_opts.size());
     if (result != 1) {
         last_error_ = "Failed to set compiler options";
-        regor_destroy(context_);
-        context_ = 0;
-        return false;
+        regor_destroy(ctx);
+        return 0;
     }
 
-    initialized_ = true;
-    return true;
+    return ctx;
 }
 
 std::string RegorConverter::BuildSystemConfig() const {
@@ -138,10 +127,10 @@ std::unique_ptr<ModelT> RegorConverter::convert(ModelT* model) {
         return nullptr;
     }
 
-    if (!initialized_) {
-        if (!Initialize()) {
-            return nullptr;
-        }
+    // Create a fresh context for each compilation to avoid state accumulation
+    regor_context_t ctx = CreateContext();
+    if (ctx == 0) {
+        return nullptr;
     }
 
     // Pack model into FlatBuffer
@@ -155,31 +144,34 @@ std::unique_ptr<ModelT> RegorConverter::convert(ModelT* model) {
     output_buffer_.clear();
 
     // Set callback argument
-    int result = regor_set_callback_arg(context_, this);
+    int result = regor_set_callback_arg(ctx, this);
     if (result != 1) {
         last_error_ = "Failed to set callback argument";
+        regor_destroy(ctx);
         return nullptr;
     }
 
     // Compile with regor
-    result = regor_compile(context_, REGOR_INPUTFORMAT_TFLITE, buff, size, WriteCallback);
+    result = regor_compile(ctx, REGOR_INPUTFORMAT_TFLITE, buff, size, WriteCallback);
     if (result != 1) {
         // Get error message
         size_t error_size = 0;
-        regor_get_error(context_, nullptr, &error_size);
+        regor_get_error(ctx, nullptr, &error_size);
         if (error_size > 0) {
             std::vector<char> error_buf(error_size);
-            regor_get_error(context_, error_buf.data(), &error_size);
+            regor_get_error(ctx, error_buf.data(), &error_size);
             last_error_ = std::string(error_buf.data(), error_size);
         } else {
             last_error_ = "Regor compilation failed";
         }
+        regor_destroy(ctx);
         return nullptr;
     }
 
     // Check if output was generated
     if (output_buffer_.empty()) {
         last_error_ = "Regor compilation produced no output";
+        regor_destroy(ctx);
         return nullptr;
     }
 
@@ -187,10 +179,13 @@ std::unique_ptr<ModelT> RegorConverter::convert(ModelT* model) {
     const tflite::Model* compiled_model = tflite::GetModel(output_buffer_.data());
     if (!compiled_model) {
         last_error_ = "Failed to parse compiled model output";
+        regor_destroy(ctx);
         return nullptr;
     }
 
-    return std::unique_ptr<ModelT>(compiled_model->UnPack());
+    std::unique_ptr<ModelT> output(compiled_model->UnPack());
+    regor_destroy(ctx);
+    return output;
 }
 
 size_t RegorConverter::WriteCallback(void* user_arg, const void* data, size_t size) {

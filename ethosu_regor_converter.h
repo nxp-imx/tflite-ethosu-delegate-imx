@@ -36,13 +36,11 @@ public:
 private:
     RegorConverter();
 
-    bool Initialize();
+    regor_context_t CreateContext();
     std::string BuildSystemConfig() const;
     std::string BuildCompilerOptions() const;
     static size_t WriteCallback(void* user_arg, const void* data, size_t size);
 
-    bool initialized_;
-    regor_context_t context_;
     std::string last_error_;
     std::vector<uint8_t> output_buffer_;
 };
