@@ -28,6 +28,10 @@ RegorConverter *RegorConverter::GetSingleton() {
 regor_context_t RegorConverter::CreateContext() {
     regor_context_t ctx = 0;
 
+    // Regor's compiler can enable log filters internally. Always provide a
+    // writer so those paths do not dereference a null logging callback.
+    regor_set_logging(LogCallback, 0);
+
     // Create regor context for Ethos-U65 (for i.MX93)
     int result = regor_create(&ctx, REGOR_ARCH_ETHOSU65);
     if (result != 1) {
@@ -186,6 +190,11 @@ std::unique_ptr<ModelT> RegorConverter::convert(ModelT* model) {
     std::unique_ptr<ModelT> output(compiled_model->UnPack());
     regor_destroy(ctx);
     return output;
+}
+
+void RegorConverter::LogCallback(const void* data, size_t size) {
+    (void)data;
+    (void)size;
 }
 
 size_t RegorConverter::WriteCallback(void* user_arg, const void* data, size_t size) {

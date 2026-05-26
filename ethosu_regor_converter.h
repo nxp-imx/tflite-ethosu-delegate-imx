@@ -39,6 +39,7 @@ private:
     regor_context_t CreateContext();
     std::string BuildSystemConfig() const;
     std::string BuildCompilerOptions() const;
+    static void LogCallback(const void* data, size_t size);
     static size_t WriteCallback(void* user_arg, const void* data, size_t size);
 
     std::string last_error_;
