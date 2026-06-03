@@ -1,0 +1,101 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2026-06-02T02:59:44Z",
+    "creators": [
+      "Organization: NXP"
+    ],
+    "licenseListVersion": "3.26"
+  },
+  "name": "tflite-ethosu-delegate-lf-6.18.20-2.0.0",
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://nxp.com/spdx/3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-package-3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1",
+      "name": "tflite-ethosu-delegate",
+      "versionInfo": "lf-6.18.20-2.0.0",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "downloadLocation": "https://github.com/nxp-imx/tflite-ethosu-delegate-imx -b lf-6.18.20-2.0.0",
+      "originator": "Organization: NXP",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1---0c8423cf-b898-4f86-9bb5-7ce8b58bbd3d",
+      "name": "ethos-u-driver-stack",
+      "versionInfo": "24.05",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: ethos-u-driver-stack",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1---a45d84a0-8250-4cc9-9b4c-cbcb41d9c7b7",
+      "name": "TensorFlow",
+      "versionInfo": "2.18.0",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "homepage": "http://tensorflow.org",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: tensorflow",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceLocator": "cpe:2.3:a:google:tensorflow:2.18.0:*:*:*:*:*:*:*",
+          "referenceType": "cpe23Type"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceLocator": "cpe:2.3:a:google:tensorflow:2.18.0:*:*:*:-:*:*:*",
+          "referenceType": "cpe23Type"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceLocator": "cpe:2.3:a:pypi_package:tensorflow:2.18.0:*:*:*:*:*:*:*",
+          "referenceType": "cpe23Type"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceLocator": "cpe:2.3:a:tensorflow:tensorflow:2.18.0:*:*:*:*:*:*:*",
+          "referenceType": "cpe23Type"
+        },
+        {
+          "referenceCategory": "OTHER",
+          "referenceLocator": "e1f6efc6-b6ca-43f3-bc18-122cba23302f",
+          "referenceType": "BlackDuck-ComponentOrigin"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:github/tensorflow/tensorflow@v2.18.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-package-3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1---0c8423cf-b898-4f86-9bb5-7ce8b58bbd3d"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-3d2da58b-fdc7-4a7a-89ab-aa6bd6809ed1---a45d84a0-8250-4cc9-9b4c-cbcb41d9c7b7"
+    }
+  ]
+}
