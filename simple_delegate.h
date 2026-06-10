@@ -30,6 +30,7 @@ limitations under the License.
 #define TENSORFLOW_LITE_DELEGATES_UTILS_SIMPLE_DELEGATE_H_
 
 #include <memory>
+#include <vector>
 
 #ifdef BUILD_FOR_LITERT
 #include "tflite/c/common.h"
@@ -120,6 +121,16 @@ class SimpleDelegateInterface {
 
   // Get the SimpleDelegate global context data
   virtual void *GetDelegateContext(TfLiteContext* context) const = 0;
+
+  // Returns true if each supported node must be placed in its own delegate
+  // partition (clustering disabled). Offline models delegate self-contained
+  // custom ops whose command stream and memory plan are baked against the
+  // model's execution order; fusing them corrupts the shared device arena.
+  // Default false: online models compile together and benefit from clustering.
+  virtual bool ForceSingleNodePartitions(
+      TfLiteContext* context, const std::vector<int>& supported_nodes) const {
+    return false;
+  }
 };
 
 // Factory class that provides static methods to deal with SimpleDelegate

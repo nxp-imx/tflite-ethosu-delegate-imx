@@ -22,7 +22,9 @@ limitations under the License.
 #include "tensorflow/lite/builtin_ops.h"
 #include "tensorflow/lite/c/common.h"
 #include "tensorflow/lite/context_util.h"
+#include "tensorflow/lite/core/subgraph.h"
 #include "tensorflow/lite/delegates/utils.h"
+#include "tensorflow/lite/interpreter_options.h"
 #include "tensorflow/lite/kernels/internal/compatibility.h"
 #include "tensorflow/lite/minimal_logging.h"
 
@@ -107,6 +109,19 @@ TfLiteStatus DelegatePrepare(TfLiteContext* context,
                   helper.num_total_nodes(), helper.num_partitions());
   TfLiteRegistration delegate_kernel_registration =
       GetDelegateKernelRegistration(delegate);
+
+  // Offline models need one in-order partition per node: disable delegate
+  // clustering so the partitioner doesn't fuse independent ops. Gated by the
+  // delegate (see SimpleDelegateInterface::ForceSingleNodePartitions).
+  if (delegate->ForceSingleNodePartitions(context, supported_nodes)) {
+    auto* subgraph = reinterpret_cast<Subgraph*>(context->impl_);
+    auto* options =
+        const_cast<InterpreterOptions*>(subgraph ? subgraph->GetOptions()
+                                                  : nullptr);
+    if (options != nullptr) {
+      options->SetDisableDelegateClustering(true);
+    }
+  }
 
   return context->ReplaceNodeSubsetsWithDelegateKernels(
       context, delegate_kernel_registration,

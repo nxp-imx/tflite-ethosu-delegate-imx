@@ -582,6 +582,26 @@ class EthosuDelegate : public SimpleDelegateInterface {
       return context_map_.at(context);
   }
 
+  // Single-node partitions only when every delegated node is an offline
+  // ethos-u custom op; online builtin ops are compiled together and keep
+  // clustering. See SimpleDelegateInterface for the rationale.
+  bool ForceSingleNodePartitions(
+      TfLiteContext* context,
+      const std::vector<int>& supported_nodes) const override {
+    if (supported_nodes.empty()) return false;
+    for (int node_index : supported_nodes) {
+      TfLiteNode* node;
+      TfLiteRegistration* reg;
+      if (context->GetNodeAndRegistration(context, node_index, &node, &reg) !=
+          kTfLiteOk)
+        return false;
+      if (!(reg->builtin_code == kTfLiteBuiltinCustom && reg->custom_name &&
+            strcmp(reg->custom_name, ETHOSU_CUSTOM_NAME) == 0))
+        return false;
+    }
+    return true;
+  }
+
   const char* Name() const override {
     static constexpr char kName[] = "EthosuDelegate";
     return kName;
