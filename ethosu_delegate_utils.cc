@@ -124,7 +124,7 @@ std::vector<float> GetFloatMin(TensorType type,
   auto size = scale.size();
   std::vector<float> ret;
 
-  ret.reserve(size);
+  ret.resize(size);
   for (int i = 0; i < size; i ++) {
       ret[i] = scale[i] * static_cast<float>(GetQuantizedMin(type) - offset[i]);
   }
@@ -138,7 +138,7 @@ std::vector<float> GetFloatMax(TensorType type,
   auto size = scale.size();
   std::vector<float> ret;
 
-  ret.reserve(size);
+  ret.resize(size);
   for (int i = 0; i < size; i ++) {
       ret[i] = scale[i] * static_cast<float>(GetQuantizedMax(type) - offset[i]);
   }
@@ -486,6 +486,13 @@ std::unique_ptr<ModelT> PrepareModel(TfLiteContext* context,
       auto affine_quantization = reinterpret_cast<TfLiteAffineQuantization*>(tensor->quantization.params);
       tensorNew->quantization->scale = TfLiteArrayToVector<float, TfLiteFloatArray>(affine_quantization->scale);
       tensorNew->quantization->zero_point = TfLiteArrayToVector<int64_t, TfLiteIntArray>(affine_quantization->zero_point);
+      // LiteRT represent symmetric per-axis quantization as N scales with a single,
+      // broadcast zero_point. Expand it to match the scale count.
+      if ( tensorNew->quantization->zero_point.size() == 1 && tensorNew->quantization->scale.size() > 1 )
+      {
+        tensorNew->quantization->zero_point.resize(tensorNew->quantization->scale.size(),
+            tensorNew->quantization->zero_point[0]);
+      }
       tensorNew->quantization->min = GetFloatMin(tensorNew->type, tensorNew->quantization->scale, tensorNew->quantization->zero_point);
       tensorNew->quantization->max = GetFloatMax(tensorNew->type, tensorNew->quantization->scale, tensorNew->quantization->zero_point);
       tensorNew->quantization->quantized_dimension = affine_quantization->quantized_dimension;
