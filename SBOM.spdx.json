@@ -1,0 +1,58 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2026-08-25T03:49:20Z",
+    "creators": [
+      "Organization: NXP"
+    ],
+    "licenseListVersion": "3.28"
+  },
+  "name": "tflite-ethosu-delegate-lf-6.18.37-2.1.0",
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://nxp.com/spdx/81d9dcb5-bf7d-446a-a6b5-3a661d1625e3",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-package-81d9dcb5-bf7d-446a-a6b5-3a661d1625e3",
+      "name": "tflite-ethosu-delegate",
+      "versionInfo": "lf-6.18.37-2.1.0",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "downloadLocation": "https://github.com/nxp-imx/tflite-ethosu-delegate-imx -b lf-6.18.37-2.1.0",
+      "originator": "Organization: NXP",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-81d9dcb5-bf7d-446a-a6b5-3a661d1625e3---0c8423cf-b898-4f86-9bb5-7ce8b58bbd3d",
+      "name": "ethos-u-driver-stack",
+      "versionInfo": "24.05",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "homepage": "https://github.com/nxp-imx/ethos-u-driver-stack-imx",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: ethos-u-driver-stack",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-package-81d9dcb5-bf7d-446a-a6b5-3a661d1625e3"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-81d9dcb5-bf7d-446a-a6b5-3a661d1625e3",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-81d9dcb5-bf7d-446a-a6b5-3a661d1625e3---0c8423cf-b898-4f86-9bb5-7ce8b58bbd3d"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-81d9dcb5-bf7d-446a-a6b5-3a661d1625e3",
+      "relationshipType": "DYNAMIC_LINK",
+      "relatedSpdxElement": "SPDXRef-package-81d9dcb5-bf7d-446a-a6b5-3a661d1625e3---0c8423cf-b898-4f86-9bb5-7ce8b58bbd3d"
+    }
+  ]
+}
