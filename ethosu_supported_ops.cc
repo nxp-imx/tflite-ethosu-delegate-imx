@@ -101,18 +101,20 @@ inline bool ValueInRange(int value, const EthosuValueRange range){
     return range[0] <= value && value <= range[1];
 }
 
-// A tensor is dynamic if its shape is only known at runtime. TFLite loads a
-// tensor with a static placeholder shape (allocation_type = kTfLiteArenaRw)
-// while the true shape lives in dims_signature (any dim < 0 == unknown).
-// allocation_type only flips to kTfLiteDynamic later, during op Prepare, which
-// runs AFTER the delegate has already decided which nodes to offload. Inspecting
-// dims_signature here is therefore what actually catches dynamic-shape ops;
-// allocation_type alone misses them.
-inline bool IsDynamicShapeTensor(const TfLiteTensor &tensor){
+// A tensor is dynamic if its shape is only known at runtime. Only a symbolic
+// batch dim (index 0) is tolerated, and only when its resolved size in
+// tensor.dims is positive. Any symbolic dim at index > 0, or an unresolved
+// batch dim, marks the tensor as dynamic.
+inline bool IsUnsupportedDynamicShape(const TfLiteTensor &tensor){
   if (tensor.allocation_type == kTfLiteDynamic) return true;
   if (tensor.dims_signature != nullptr) {
     for (int i = 0; i < tensor.dims_signature->size; i++) {
-      if (tensor.dims_signature->data[i] < 0) return true;
+      if (tensor.dims_signature->data[i] < 0) {
+        if (i != 0 || tensor.dims == nullptr || i >= tensor.dims->size ||
+            tensor.dims->data[i] <= 0) {
+          return true;
+        }
+      }
     }
   }
   return false;
@@ -126,7 +128,7 @@ bool ConstraintTensorPre(TfLiteContext* context,
        continue;
     auto &tensor = context->tensors[node->inputs->data[i]];
     //Input(s) and Output tensors must not be dynamic
-    if (IsDynamicShapeTensor(tensor) && builtin_code != kTfLiteBuiltinQuantize)
+    if (IsUnsupportedDynamicShape(tensor) && builtin_code != kTfLiteBuiltinQuantize)
       return false;
     //Input(s) and Output tensors must have a defined shape
     if (tensor.dims == nullptr)
@@ -144,7 +146,7 @@ bool ConstraintTensorPre(TfLiteContext* context,
   for (int i = 0; i < node->outputs->size; i ++) {
     auto &tensor = context->tensors[node->outputs->data[i]];
     //Input(s) and Output tensors must not be dynamic
-    if (IsDynamicShapeTensor(tensor) && builtin_code != kTfLiteBuiltinQuantize)
+    if (IsUnsupportedDynamicShape(tensor) && builtin_code != kTfLiteBuiltinQuantize)
       return false;
     //Input(s) and Output tensors must have a defined shape
     if (tensor.dims == nullptr)
