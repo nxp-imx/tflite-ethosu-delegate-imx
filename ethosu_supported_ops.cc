@@ -101,16 +101,32 @@ inline bool ValueInRange(int value, const EthosuValueRange range){
     return range[0] <= value && value <= range[1];
 }
 
+inline bool IsDilatedConvTripleOp(int32_t builtin_code){
+  // The dilated depthwise conv is emulated in TFLite as the triple
+  // SPACE_TO_BATCH_ND -> DEPTHWISE_CONV_2D -> BATCH_TO_SPACE_ND. The
+  // intermediate tensors of this triple carry dynamic H/W dims (-1) in their
+  // shape_signature even though the interpreter resolves them to concrete
+  // values. All three op kinds must be relaxed so the whole triple stays in a
+  // single partition; otherwise the middle conv (whose IFM/OFM have -1 H/W) is
+  // kicked to CPU and the triple is split across partitions, so regor never
+  // sees the full triple and cannot fuse it into one dilated conv.
+  return builtin_code == kTfLiteBuiltinSpaceToBatchNd ||
+         builtin_code == kTfLiteBuiltinBatchToSpaceNd ||
+         builtin_code == kTfLiteBuiltinDepthwiseConv2d;
+}
+
 // A tensor is dynamic if its shape is only known at runtime. Only a symbolic
 // batch dim (index 0) is tolerated, and only when its resolved size in
 // tensor.dims is positive. Any symbolic dim at index > 0, or an unresolved
 // batch dim, marks the tensor as dynamic.
-inline bool IsUnsupportedDynamicShape(const TfLiteTensor &tensor){
+inline bool IsUnsupportedDynamicShape(const TfLiteTensor &tensor, int32_t builtin_code){
   if (tensor.allocation_type == kTfLiteDynamic) return true;
   if (tensor.dims_signature != nullptr) {
+    bool relax_hw = IsDilatedConvTripleOp(builtin_code);
     for (int i = 0; i < tensor.dims_signature->size; i++) {
       if (tensor.dims_signature->data[i] < 0) {
-        if (i != 0 || tensor.dims == nullptr || i >= tensor.dims->size ||
+        bool allow_this_dim = (i == 0) || relax_hw;
+        if (!allow_this_dim || tensor.dims == nullptr || i >= tensor.dims->size ||
             tensor.dims->data[i] <= 0) {
           return true;
         }
@@ -128,7 +144,7 @@ bool ConstraintTensorPre(TfLiteContext* context,
        continue;
     auto &tensor = context->tensors[node->inputs->data[i]];
     //Input(s) and Output tensors must not be dynamic
-    if (IsUnsupportedDynamicShape(tensor) && builtin_code != kTfLiteBuiltinQuantize)
+    if (IsUnsupportedDynamicShape(tensor, builtin_code) && builtin_code != kTfLiteBuiltinQuantize)
       return false;
     //Input(s) and Output tensors must have a defined shape
     if (tensor.dims == nullptr)
@@ -146,7 +162,7 @@ bool ConstraintTensorPre(TfLiteContext* context,
   for (int i = 0; i < node->outputs->size; i ++) {
     auto &tensor = context->tensors[node->outputs->data[i]];
     //Input(s) and Output tensors must not be dynamic
-    if (IsUnsupportedDynamicShape(tensor) && builtin_code != kTfLiteBuiltinQuantize)
+    if (IsUnsupportedDynamicShape(tensor, builtin_code) && builtin_code != kTfLiteBuiltinQuantize)
       return false;
     //Input(s) and Output tensors must have a defined shape
     if (tensor.dims == nullptr)

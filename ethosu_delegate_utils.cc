@@ -499,7 +499,18 @@ std::unique_ptr<ModelT> PrepareModel(TfLiteContext* context,
     }
     tensorNew->is_variable = tensor->is_variable;
     tensorNew->sparsity = std::unique_ptr<SparsityParametersT>(nullptr);
+    // Resolve dynamic dims (-1) to the concrete values in tensor->dims so
+    // regor sees a static shape and can fuse the dilated-conv triple.
     tensorNew->shape_signature = TfLiteArrayToVector<int, TfLiteIntArray>(tensor->dims_signature);
+    if (tensor->dims != nullptr) {
+      for (size_t d = 0; d < tensorNew->shape_signature.size(); d++) {
+        if (tensorNew->shape_signature[d] < 0 &&
+            d < static_cast<size_t>(tensor->dims->size) &&
+            tensor->dims->data[d] > 0) {
+          tensorNew->shape_signature[d] = tensor->dims->data[d];
+        }
+      }
+    }
   }
 
   // Copy graph inputs.
